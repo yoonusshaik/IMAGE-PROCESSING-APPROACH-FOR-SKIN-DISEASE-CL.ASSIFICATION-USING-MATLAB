@@ -1,0 +1,107 @@
+function SkinDiseaseClassifierApp()
+
+clc; clear;
+
+%% Create UI
+fig = uifigure('Name','Skin Disease Classification System','Position',[100 100 1200 650]);
+
+% Axes
+ax1 = uiaxes(fig,'Position',[50 350 200 200]); title(ax1,'Original');
+ax2 = uiaxes(fig,'Position',[300 350 200 200]); title(ax2,'Preprocessed');
+ax3 = uiaxes(fig,'Position',[550 350 200 200]); title(ax3,'Segmented');
+ax4 = uiaxes(fig,'Position',[800 350 200 200]); title(ax4,'Mask Overlay');
+
+% Buttons
+btnLoad = uibutton(fig,'push','Text','Load Image',...
+    'Position',[50 250 120 30],'ButtonPushedFcn',@loadImage);
+
+btnClassify = uibutton(fig,'push','Text','Classify',...
+    'Position',[200 250 120 30],'ButtonPushedFcn',@classifyImage);
+
+% Labels
+lblResult = uilabel(fig,'Position',[50 180 400 30],...
+    'Text','Predicted Disease: -','FontSize',14);
+
+lblConf = uilabel(fig,'Position',[50 140 400 30],...
+    'Text','Confidence: -','FontSize',14);
+
+% Store data
+data.img = [];
+guidata(fig,data);
+
+%% Load Image Callback
+function loadImage(~,~)
+    [file,path] = uigetfile({'*.jpg;*.png'});
+    if isequal(file,0); return; end
+
+    img = imread(fullfile(path,file));
+    imshow(img,'Parent',ax1);
+
+    data = guidata(fig);
+    data.img = img;
+    guidata(fig,data);
+end
+
+%% Classify Callback
+function classifyImage(~,~)
+
+    data = guidata(fig);
+    if isempty(data.img)
+        uialert(fig,'Load image first','Error');
+        return;
+    end
+
+    img = data.img;
+
+    %% 1. Preprocessing
+    gray = rgb2gray(img);
+    med = medfilt2(gray,[3 3]);
+    imshow(med,'Parent',ax2);
+
+    %% 2. Segmentation
+    level = graythresh(med);
+    bw = imbinarize(med,level);
+    bw = imfill(bw,'holes');
+    bw = bwareaopen(bw,500);
+
+    imshow(bw,'Parent',ax3);
+
+    %% 3. Mask Overlay
+    mask = cat(3, zeros(size(bw)), bw, zeros(size(bw)));
+    overlay = im2double(img);
+    overlay(:,:,2) = overlay(:,:,2) + bw*0.5;
+
+    imshow(overlay,'Parent',ax4);
+
+    %% 4. Feature Extraction
+    stats = regionprops(bw,'Area','Perimeter');
+    if isempty(stats)
+        uialert(fig,'No lesion detected','Error');
+        return;
+    end
+
+    area = stats.Area;
+    perimeter = stats.Perimeter;
+    compactness = (perimeter^2)/(4*pi*area);
+
+    featureVector = [area perimeter compactness];
+
+    %% 5. Dummy ML Model (Replace with trained model)
+    % Example: trained SVM loaded from .mat
+    % load('best_model.mat');
+
+    % For demo: random classification
+    classes = {'Melanoma','Nevus','Basal Cell','Keratosis'};
+    probs = rand(1,length(classes));
+    probs = probs/sum(probs);
+
+    [conf, idx] = max(probs);
+    predicted = classes{idx};
+
+    %% Display Results
+    lblResult.Text = ['Predicted Disease: ', predicted];
+    lblConf.Text = ['Confidence: ', num2str(conf*100,'%.2f'), '%'];
+
+end
+
+end
